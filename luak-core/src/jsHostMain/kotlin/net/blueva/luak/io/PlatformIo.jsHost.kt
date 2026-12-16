@@ -74,7 +74,7 @@ private external fun writeJavaScriptConsole(text: String, error: Boolean)
     (path) => {
         try {
             if (typeof require === "undefined") return null;
-            return Array.from(require("node:fs").readFileSync(path));
+            return Array.from(((typeof process !== "undefined" && process.getBuiltinModule) ? process.getBuiltinModule("node:fs") : require("node:fs")).readFileSync(path));
         } catch (_) {
             return null;
         }
