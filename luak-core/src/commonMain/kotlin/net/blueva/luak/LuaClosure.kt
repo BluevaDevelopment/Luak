@@ -339,78 +339,84 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
         i: Int,
         a: Int,
         debuglib: DebugLib?,
-    ): Boolean {
+    ): LuaValue? {
+        prepareFixedArity(stack, i, a)
+        // A library function has no frame of its own to push, so the caller
+        // pushes one for it: without that a traceback would not name it and
+        // the call and return hooks would never fire for it. A Lua closure
+        // pushes its own, and anything reached through __call is not what
+        // ends up running.
+        val callee: LuaValue = stack[a]
+        if (debuglib != null && callee is LuaFunction && callee !is LuaClosure) {
+            return callFixedArityTraced(stack, i, a, debuglib, callee)
+        }
+        return callFixedArityValues(stack, i, a)
+    }
+
+    private fun prepareFixedArity(stack: Array<LuaValue>, i: Int, a: Int) {
         // Everything above the arguments is free at a call, and what a
         // finished statement left in those registers would otherwise go on
-        // holding an object nothing else refers to. Lua's collector reaches
-        // the same conclusion by only looking at a stack up to the top of the
-        // call in progress; here the registers are emptied instead.
+        // holding an object nothing else refers to.
         val b: Int = (i ushr 23) and 0x1ff
-        // Nothing written for the count means the arguments run to the top of
-        // what the frame is using, which is not known here.
-        if (b > 0) {
-            var free: Int = a + b
-            while (free < stack.size) {
-                stack[free] = LuaValue.NIL
-                free++
-            }
+        var free: Int = a + b
+        while (free < stack.size) {
+            stack[free] = LuaValue.NIL
+            free++
         }
         // A call is a place a collection can happen, which is where anything
         // waiting to be finalized gets its turn: a loop that allocates
         // without ever building a table would otherwise never let one run.
         val g: Globals? = globals
         if (g != null && g.marksfinalizers) g.runfinalizers()
-        // A library function has no frame of its own to push, so the caller
-        // pushes one for it: without that a traceback would not name it and
-        // the call and return hooks would never fire for it.
-        // Only a function of the library's own gets a frame pushed for it
-        // here: a Lua closure pushes its own, and anything reached through
-        // __call is not what ends up running.
-        val callee: LuaValue = stack[a]
-        val traced: Boolean = debuglib != null && callee is LuaFunction && callee !is LuaClosure
-        if (traced) debuglib!!.onCall(callee as LuaFunction, fixedArityArgs(stack, i, a))
+    }
+
+    private suspend fun callFixedArityTraced(
+        stack: Array<LuaValue>,
+        i: Int,
+        a: Int,
+        debuglib: DebugLib,
+        callee: LuaFunction,
+    ): LuaValue? {
+        debuglib.onCall(callee, fixedArityArgs(stack, i, a))
         try {
             val produced: LuaValue? = callFixedArityValues(stack, i, a)
-            if (traced && produced != null) debuglib!!.onResults(produced)
-            return produced != null
+            debuglib.onResults(produced ?: LuaValue.NIL)
+            return produced
         } catch (le: LuaError) {
             // Still standing on the frame that raised, which is the last
             // chance a coroutine has to write its stack down.
-            if (traced) debuglib!!.notestack(le)
+            debuglib.notestack(le)
             throw le
         } finally {
-            if (traced) debuglib!!.onReturn()
+            debuglib.onReturn()
         }
     }
 
-    /** The call shapes themselves, without the bookkeeping around them. */
+    /** True for up to three fixed arguments and at most one fixed result. */
+    private fun isFixedArity(i: Int): Boolean {
+        val b: Int = i ushr 23
+        val c: Int = (i shr 14) and 0x1ff
+        return b in 1..4 && c in 1..2
+    }
+
+    private fun storeFixedArity(stack: Array<LuaValue>, i: Int, a: Int, produced: LuaValue?) {
+        if ((i and Lua.MASK_C) == (2 shl Lua.POS_C)) stack[a] = produced!!
+    }
+
     /**
-     * @return what the call produced, or null for a shape this does not handle
+     * Makes the call for a shape [isFixedArity] accepted.
+     *
+     * Every suspending call here and in [callFixedArity] is in tail position,
+     * which is what keeps the two from allocating a continuation per call.
+     * Storing the result is left to the caller for the same reason.
      */
-    private suspend fun callFixedArityValues(stack: Array<LuaValue>, i: Int, a: Int): LuaValue? {
-        val produced: LuaValue = when (i and (Lua.MASK_B or Lua.MASK_C)) {
-            (1 shl Lua.POS_B) or (1 shl Lua.POS_C) -> stack[a].callSuspend() ?: NIL
-            (2 shl Lua.POS_B) or (1 shl Lua.POS_C) -> stack[a].callSuspend(stack[a + 1]) ?: NIL
-            (3 shl Lua.POS_B) or (1 shl Lua.POS_C) ->
-                stack[a].callSuspend(stack[a + 1], stack[a + 2]) ?: NIL
-
-            (4 shl Lua.POS_B) or (1 shl Lua.POS_C) ->
-                stack[a].callSuspend(stack[a + 1], stack[a + 2], stack[a + 3]) ?: NIL
-
-            (1 shl Lua.POS_B) or (2 shl Lua.POS_C) -> stack[a].callSuspend()!!.also { stack[a] = it }
-            (2 shl Lua.POS_B) or (2 shl Lua.POS_C) ->
-                stack[a].callSuspend(stack[a + 1])!!.also { stack[a] = it }
-
-            (3 shl Lua.POS_B) or (2 shl Lua.POS_C) ->
-                stack[a].callSuspend(stack[a + 1], stack[a + 2])!!.also { stack[a] = it }
-
-            (4 shl Lua.POS_B) or (2 shl Lua.POS_C) ->
-                stack[a].callSuspend(stack[a + 1], stack[a + 2], stack[a + 3])!!.also { stack[a] = it }
-
-            else -> return null
+    private suspend fun callFixedArityValues(stack: Array<LuaValue>, i: Int, a: Int): LuaValue? =
+        when (i ushr 23) {
+            1 -> stack[a].callSuspend()
+            2 -> stack[a].callSuspend(stack[a + 1])
+            3 -> stack[a].callSuspend(stack[a + 1], stack[a + 2])
+            else -> stack[a].callSuspend(stack[a + 1], stack[a + 2], stack[a + 3])
         }
-        return produced
-    }
 
     /**
      * The bytecode interpreter loop.
@@ -502,16 +508,7 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
                     }
 
                     Lua.OP_LOADKX -> {
-                        ++pc
-                        i = code[pc]
-                        if ((i and 0x3f) != Lua.OP_EXTRAARG) {
-                            val op = i and 0x3f
-                            throw LuaError(
-                                "OP_EXTRAARG expected after OP_LOADKX, got " +
-                                        (if (op < Print.OPNAMES.size - 1) Print.OPNAMES[op] else "UNKNOWN_OP_" + op)
-                            )
-                        }
-                        stack[a] = k[i ushr 6]!!
+                        loadKx(stack, code[++pc], a, k)
                         ++pc
                         continue
                     }
@@ -528,7 +525,7 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
                     -> {
                         // Also lifted out because an __index or __newindex
                         // called from here may yield.
-                        tableOpcode(stack, i, a, k)
+                        if (!tableOpcodeFast(stack, i, a, k)) tableOpcode(stack, i, a, k)
                         ++pc
                         continue
                     }
@@ -619,7 +616,8 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
                             // The fixed-arity shapes touch nothing but stack[a], so
                             // they live in callFixedArity() to keep this method under
                             // the JVM's 8000-bytecode JIT limit - see execute()'s doc.
-                            if (callFixedArity(stack, i, a, debuglib)) {
+                            if (isFixedArity(i)) {
+                                storeFixedArity(stack, i, a, callFixedArity(stack, i, a, debuglib))
                                 ++pc
                                 continue
                             }
@@ -849,7 +847,7 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
             processErrorHooks(le, p, pc)
             throw le
         } finally {
-            if (tbc != null) runLuaSync { closeToBeClosed(tbc, stack, 0, null) }?.let { throw it }
+            if (tbc != null) closeToBeClosedSync(tbc, stack)
             if (openups != null) {
                 var u = openups.size
                 while (--u >= 0) {
@@ -1340,6 +1338,22 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
         return ncl
     }
 
+    private fun loadKx(stack: Array<LuaValue>, extra: Int, a: Int, k: Array<LuaValue?>) {
+        val op: Int = extra and 0x3f
+        if (op != Lua.OP_EXTRAARG) {
+            throw LuaError(
+                "OP_EXTRAARG expected after OP_LOADKX, got " +
+                        (if (op < Print.OPNAMES.size - 1) Print.OPNAMES[op] else "UNKNOWN_OP_" + op)
+            )
+        }
+        stack[a] = k[extra ushr 6]!!
+    }
+
+    // Its own method: a lambda capturing execute's `tbc` would box that local on every call.
+    private fun closeToBeClosedSync(tbc: ArrayList<Int>, stack: Array<LuaValue>) {
+        runLuaSync { closeToBeClosed(tbc, stack, 0, null) }?.let { throw it }
+    }
+
     /** The opcodes that only move a value about, with nothing to dispatch. */
     private fun loadOpcode(stack: Array<LuaValue>, i: Int, a: Int, k: Array<LuaValue?>) {
         when (i and 0x3f) {
@@ -1374,6 +1388,55 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
                 }
             }
         }
+    }
+
+    /**
+     * The cases of [tableOpcode] that cannot reach a Lua function, done without
+     * suspending: a suspending call allocates its continuation on every entry.
+     *
+     * @return false, having changed nothing, if [tableOpcode] has to run
+     */
+    private fun tableOpcodeFast(stack: Array<LuaValue>, i: Int, a: Int, k: Array<LuaValue?>): Boolean {
+        val c: Int = (i shr 14) and 0x1ff
+        val target: LuaValue
+        when (i and 0x3f) {
+            Lua.OP_GETTABUP -> target = upValues[i ushr 23]!!.getValue()!!
+            Lua.OP_GETTABLE, Lua.OP_SELF -> target = stack[i ushr 23]
+            Lua.OP_SETTABUP ->
+                return newindexFast(upValues[a]!!.getValue()!!, operand(stack, k, i ushr 23), operand(stack, k, c))
+
+            else -> return newindexFast(stack[a], operand(stack, k, i ushr 23), operand(stack, k, c))
+        }
+        val found: LuaValue = indexFast(target, operand(stack, k, c)) ?: return false
+        if ((i and 0x3f) == Lua.OP_SELF) stack[a + 1] = target
+        stack[a] = found
+        return true
+    }
+
+    /** `target[key]` through tables alone, or null if anything else is involved. */
+    private fun indexFast(target: LuaValue, key: LuaValue): LuaValue? {
+        var value: LuaValue = target
+        var loop = 0
+        while (loop++ < LuaValue.MAXTAGLOOP) {
+            if (value !is LuaTable) return null
+            val found: LuaValue = value.rawget(key)
+            if (!found.isnil()) return found
+            val handler: LuaValue = value.metatag(LuaValue.INDEX)
+            if (handler.isnil()) return found
+            value = handler
+        }
+        return null
+    }
+
+    private fun newindexFast(target: LuaValue, key: LuaValue, value: LuaValue): Boolean {
+        if (target !is LuaTable) return false
+        if (!target.rawget(key).isnil()) {
+            target.rawset(key, value)
+            return true
+        }
+        if (!target.metatag(LuaValue.NEWINDEX).isnil()) return false
+        target.set(key, value)
+        return true
     }
 
     /**
