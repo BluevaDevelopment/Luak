@@ -96,9 +96,6 @@ jobs:
           - target: Windows x64
             os: windows-latest
             task: mingwX64Test
-          - target: macOS x64
-            os: macos-15-intel
-            task: macosX64Test
           - target: macOS ARM64
             os: macos-15
             task: macosArm64Test

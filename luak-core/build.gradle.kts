@@ -40,12 +40,13 @@ kotlin {
         nodejs()
     }
     wasmWasi {
+        // Deprecated since Kotlin 2.5.0, removal scheduled for 2.7.
+        @Suppress("DEPRECATION")
         nodejs()
     }
     linuxX64()
     linuxArm64()
     mingwX64()
-    macosX64()
     macosArm64()
 
     jvmToolchain(17)
@@ -89,9 +90,6 @@ kotlin {
             kotlin.srcDir("src/nativePosixMain/kotlin")
         }
         linuxArm64Main {
-            kotlin.srcDir("src/nativePosixMain/kotlin")
-        }
-        macosX64Main {
             kotlin.srcDir("src/nativePosixMain/kotlin")
         }
         macosArm64Main {

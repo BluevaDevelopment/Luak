@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Version" src="https://img.shields.io/badge/version-26.11-blue">
   <img alt="Kotlin Multiplatform" src="https://img.shields.io/badge/Kotlin_Multiplatform-JVM_%7C_JS_%7C_Wasm_%7C_Native-7F52FF?logo=kotlin&logoColor=white">
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.4.10-7F52FF?logo=kotlin&logoColor=white">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?logo=kotlin&logoColor=white">
   <img alt="Gradle" src="https://img.shields.io/badge/Gradle-9.6.1-02303A?logo=gradle&logoColor=white">
   <img alt="JVM" src="https://img.shields.io/badge/JVM-17+-ED8B00?logo=openjdk&logoColor=white">
   <img alt="Lua" src="https://img.shields.io/badge/Lua-5.5.1-000080?logo=lua&logoColor=white">
@@ -23,7 +23,7 @@ Luak is a Kotlin-first implementation of an embeddable Lua runtime, built as a *
 - **JVM 17+**
 - **JavaScript IR**, tested on Node.js
 - **WebAssembly**, tested on Node.js
-- **Kotlin/Native** for Linux x64, Linux ARM64, Windows x64, macOS x64, and macOS ARM64
+- **Kotlin/Native** for Linux x64, Linux ARM64, Windows x64, and macOS ARM64
 
 The Lua runtime, value model, bytecode compiler, and standard libraries live in `commonMain`. JVM-specific integration is isolated from the shared runtime.
 
@@ -160,7 +160,7 @@ Add the `repo.blueva.net/releases` repository shown above at the project level, 
 | JavaScript IR | `js { nodejs() }` | `jsMain` | Node.js |
 | WebAssembly | `wasmJs { nodejs() }` | `wasmJsMain` | Node.js |
 | WebAssembly (WASI) | `wasmWasi { nodejs() }` | `wasmWasiMain` | Node.js's experimental `node:wasi` |
-| Kotlin/Native | `linuxX64()`, `linuxArm64()`, `mingwX64()`, `macosX64()`, `macosArm64()` | `linuxX64Main`, `linuxArm64Main`, `mingwX64Main`, `macosX64Main`, `macosArm64Main` | Matching GitHub Actions runners in CI |
+| Kotlin/Native | `linuxX64()`, `linuxArm64()`, `mingwX64()`, `macosArm64()` | `linuxX64Main`, `linuxArm64Main`, `mingwX64Main`, `macosArm64Main` | Matching GitHub Actions runners in CI |
 
 ```kotlin
 repositories {
@@ -268,7 +268,7 @@ Native tests can only run on their matching host. Cross-platform Native compilat
 | Component | Requirement |
 |---|---|
 | JDK | 17 or later, for Gradle and JVM targets |
-| Kotlin | 2.4.10 |
+| Kotlin | 2.5.0 |
 | Gradle | 9.6.1 through the included wrapper |
 | Node.js | Used for JavaScript and Wasm tests; managed by the Kotlin Gradle plugin |
 | Native toolchain | Required only to link or run Kotlin/Native binaries on the host |

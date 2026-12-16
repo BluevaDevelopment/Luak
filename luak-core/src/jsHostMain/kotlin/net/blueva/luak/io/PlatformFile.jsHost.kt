@@ -17,6 +17,9 @@ package net.blueva.luak.io
 import kotlin.JsFun
 import kotlin.js.ExperimentalWasmJsInterop
 
+// Modules are taken from process.getBuiltinModule when the host has it: since
+// Kotlin 2.5.0 the Wasm-JS glue replaces `require` with a proxy that throws.
+//
 // Filesystem primitives for targets hosted by a JavaScript engine (Kotlin/JS
 // and Kotlin/Wasm-JS), backed by node:fs. A browser host has no `require`, so
 // every entry point below degrades to "unsupported" rather than failing to
@@ -147,7 +150,17 @@ internal actual fun platformStandardInput(): InputStream? =
     if (platformFilesSupported) NodeStandardInput else null
 
 @OptIn(ExperimentalWasmJsInterop::class)
-@JsFun("() => typeof require !== \"undefined\" && !!require(\"node:fs\")")
+@JsFun(
+    """
+    () => {
+        try {
+            return !!((typeof process !== "undefined" && process.getBuiltinModule) ? process.getBuiltinModule("node:fs") : require("node:fs"));
+        } catch (_) {
+            return false;
+        }
+    }
+    """
+)
 private external fun nodeFsAvailable(): Boolean
 
 @OptIn(ExperimentalWasmJsInterop::class)
@@ -155,7 +168,7 @@ private external fun nodeFsAvailable(): Boolean
     """
     (path, flags) => {
         try {
-            return require("node:fs").openSync(path, flags);
+            return ((typeof process !== "undefined" && process.getBuiltinModule) ? process.getBuiltinModule("node:fs") : require("node:fs")).openSync(path, flags);
         } catch (_) {
             return -1;
         }
@@ -170,7 +183,7 @@ private external fun nodeOpen(path: String, flags: String): Int
     (fd, position, length) => {
         try {
             const buffer = Buffer.alloc(length);
-            const read = require("node:fs").readSync(fd, buffer, 0, length, position);
+            const read = ((typeof process !== "undefined" && process.getBuiltinModule) ? process.getBuiltinModule("node:fs") : require("node:fs")).readSync(fd, buffer, 0, length, position);
             return buffer.toString("latin1", 0, read);
         } catch (_) {
             return null;
@@ -186,7 +199,7 @@ private external fun nodeRead(fd: Int, position: Double, length: Int): String?
     (fd, text, position) => {
         try {
             const buffer = Buffer.from(text, "latin1");
-            return require("node:fs").writeSync(fd, buffer, 0, buffer.length, position);
+            return ((typeof process !== "undefined" && process.getBuiltinModule) ? process.getBuiltinModule("node:fs") : require("node:fs")).writeSync(fd, buffer, 0, buffer.length, position);
         } catch (_) {
             return -1;
         }
@@ -200,7 +213,7 @@ private external fun nodeWrite(fd: Int, text: String, position: Double): Int
     """
     (fd) => {
         try {
-            require("node:fs").fsyncSync(fd);
+            ((typeof process !== "undefined" && process.getBuiltinModule) ? process.getBuiltinModule("node:fs") : require("node:fs")).fsyncSync(fd);
         } catch (_) {
         }
     }
@@ -213,7 +226,7 @@ private external fun nodeFlush(fd: Int)
     """
     (fd) => {
         try {
-            require("node:fs").closeSync(fd);
+            ((typeof process !== "undefined" && process.getBuiltinModule) ? process.getBuiltinModule("node:fs") : require("node:fs")).closeSync(fd);
         } catch (_) {
         }
     }
@@ -226,7 +239,7 @@ private external fun nodeClose(fd: Int)
     """
     (fd) => {
         try {
-            return require("node:fs").fstatSync(fd).size;
+            return ((typeof process !== "undefined" && process.getBuiltinModule) ? process.getBuiltinModule("node:fs") : require("node:fs")).fstatSync(fd).size;
         } catch (_) {
             return -1;
         }
@@ -240,7 +253,7 @@ private external fun nodeSize(fd: Int): Double
     """
     (path) => {
         try {
-            require("node:fs").unlinkSync(path);
+            ((typeof process !== "undefined" && process.getBuiltinModule) ? process.getBuiltinModule("node:fs") : require("node:fs")).unlinkSync(path);
             return true;
         } catch (_) {
             return false;
@@ -255,7 +268,7 @@ private external fun nodeUnlink(path: String): Boolean
     """
     (from, to) => {
         try {
-            require("node:fs").renameSync(from, to);
+            ((typeof process !== "undefined" && process.getBuiltinModule) ? process.getBuiltinModule("node:fs") : require("node:fs")).renameSync(from, to);
             return true;
         } catch (_) {
             return false;
@@ -270,7 +283,7 @@ private external fun nodeRename(from: String, to: String): Boolean
     """
     () => {
         try {
-            return require("node:os").tmpdir();
+            return ((typeof process !== "undefined" && process.getBuiltinModule) ? process.getBuiltinModule("node:os") : require("node:os")).tmpdir();
         } catch (_) {
             return null;
         }
@@ -289,7 +302,7 @@ private external fun nodeProcessId(): Int
     (length) => {
         try {
             const buffer = Buffer.alloc(length);
-            const read = require("node:fs").readSync(0, buffer, 0, length, null);
+            const read = ((typeof process !== "undefined" && process.getBuiltinModule) ? process.getBuiltinModule("node:fs") : require("node:fs")).readSync(0, buffer, 0, length, null);
             return buffer.toString("latin1", 0, read);
         } catch (_) {
             return null;
