@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.time.Duration
 
 plugins {
@@ -32,7 +33,13 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
 
 @OptIn(ExperimentalWasmDsl::class)
 kotlin {
-    jvm()
+    // The runtime supports Java 8. -Xjdk-release also checks that no newer JDK API is used.
+    jvm {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_1_8)
+            freeCompilerArgs.add("-Xjdk-release=1.8")
+        }
+    }
     js {
         nodejs()
     }
@@ -111,6 +118,22 @@ kotlin {
 
 tasks.matching { it.name.startsWith("compile") && it.name.contains("Kotlin") }.configureEach {
     dependsOn(generateBuildInfo)
+}
+
+// Consumers on Java 8 resolve the artifact by this attribute, which would otherwise follow the toolchain.
+configurations.matching { it.name == "jvmApiElements" || it.name == "jvmRuntimeElements" }.configureEach {
+    attributes.attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 8)
+}
+
+// Runs the JVM tests on another Java version, for example -PtestJvm=8.
+providers.gradleProperty("testJvm").orNull?.let { version ->
+    tasks.named<Test>("jvmTest") {
+        javaLauncher.set(
+            project.extensions.getByType<JavaToolchainService>().launcherFor {
+                languageVersion.set(JavaLanguageVersion.of(version))
+            },
+        )
+    }
 }
 
 // Bounds every test task so an unresumed coroutine continuation fails

@@ -11,7 +11,7 @@
   <img alt="Kotlin Multiplatform" src="https://img.shields.io/badge/Kotlin_Multiplatform-JVM_%7C_JS_%7C_Wasm_%7C_Native-7F52FF?logo=kotlin&logoColor=white">
   <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?logo=kotlin&logoColor=white">
   <img alt="Gradle" src="https://img.shields.io/badge/Gradle-9.6.1-02303A?logo=gradle&logoColor=white">
-  <img alt="JVM" src="https://img.shields.io/badge/JVM-17+-ED8B00?logo=openjdk&logoColor=white">
+  <img alt="JVM" src="https://img.shields.io/badge/JVM-8+-ED8B00?logo=openjdk&logoColor=white">
   <img alt="Lua" src="https://img.shields.io/badge/Lua-5.5.1-000080?logo=lua&logoColor=white">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green">
 </p>
@@ -20,7 +20,7 @@
 
 Luak is a Kotlin-first implementation of an embeddable Lua runtime, built as a **Kotlin Multiplatform** library. Its shared module currently targets:
 
-- **JVM 17+**
+- **JVM 8+** for `luak-core`, **JVM 17+** for `luak-jvm`
 - **JavaScript IR**, tested on Node.js
 - **WebAssembly**, tested on Node.js
 - **Kotlin/Native** for Linux x64, Linux ARM64, Windows x64, and macOS ARM64
