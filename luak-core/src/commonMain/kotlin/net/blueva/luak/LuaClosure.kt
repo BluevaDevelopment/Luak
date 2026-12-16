@@ -273,6 +273,8 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
         } finally {
             state.noyield--
             Memory.enter(outermemory)
+            // No protected call sits above the host to put the tally back.
+            if (outer == 0) state.foreigncalls = 0
         }
     }
 

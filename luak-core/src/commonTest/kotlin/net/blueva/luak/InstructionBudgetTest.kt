@@ -143,4 +143,23 @@ class InstructionBudgetTest {
         globals.budget = null
         assertEquals(500_500L, run("local s = 0 for i = 1, 1000 do s = s + i end return s").tolong())
     }
+
+    @Test
+    fun errorsThatReachTheHostDoNotWearTheStateOut() {
+        val bad = globals.load("local x = nil return x.y", "bad")!!
+        repeat(1_000) {
+            val failure = assertFailsWith<LuaError> { bad.call() }
+            assertTrue(failure.message!!.contains("attempt to index"), "call $it: ${failure.message}")
+        }
+        assertEquals(0, globals.running.state.foreigncalls)
+        assertEquals(1, run("return 1").toint())
+    }
+
+    @Test
+    fun aResumptionAfterAnErrorStillRefills() {
+        budget.instructions = 100_000
+        assertFailsWith<LuaError> { run("while true do end") }
+        assertEquals(1, run("return 1").toint())
+    }
+
 }
