@@ -4095,131 +4095,100 @@ open class LuaValue : Varargs() {
         val NOVALS: Array<LuaValue?> = arrayOf<LuaValue?>()
 
         /** The variable name of the environment.  */
-        val ENV: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("_ENV")
+        val ENV: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("_ENV") }
 
         /** LuaString constant with value "__index" for use as metatag  */
-        val INDEX: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__index")
+        val INDEX: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__index") }
 
         /** LuaString constant with value "__newindex" for use as metatag  */
-        val NEWINDEX: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__newindex")
+        val NEWINDEX: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__newindex") }
 
         /** LuaString constant with value "__call" for use as metatag  */
-        val CALL: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__call")
+        val CALL: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__call") }
 
         /** LuaString constant with value "__mode" for use as metatag  */
-        val MODE: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__mode")
+        val MODE: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__mode") }
 
         /** LuaString constant with value "__metatable" for use as metatag  */
-        val METATABLE: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__metatable")
+        val METATABLE: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__metatable") }
 
         /** LuaString constant with value "__add" for use as metatag  */
-        val ADD: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__add")
+        val ADD: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__add") }
 
         /** LuaString constant with value "__sub" for use as metatag  */
-        val SUB: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__sub")
+        val SUB: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__sub") }
 
         /** LuaString constant with value "__div" for use as metatag  */
-        val DIV: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__div")
+        val DIV: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__div") }
 
         /** LuaString constant with value "__idiv" for use as metatag  */
-        val IDIV: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__idiv")
+        val IDIV: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__idiv") }
 
 
         /** LuaString constant with value "__band" for use as metatag  */
-        val BAND: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__band")
+        val BAND: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__band") }
 
         /** LuaString constant with value "__bor" for use as metatag  */
-        val BOR: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__bor")
+        val BOR: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__bor") }
 
         /** LuaString constant with value "__bxor" for use as metatag  */
-        val BXOR: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__bxor")
+        val BXOR: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__bxor") }
 
         /** LuaString constant with value "__shl" for use as metatag  */
-        val SHL: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__shl")
+        val SHL: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__shl") }
 
         /** LuaString constant with value "__shr" for use as metatag  */
-        val SHR: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__shr")
+        val SHR: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__shr") }
 
         /** LuaString constant with value "__bnot" for use as metatag  */
-        val BNOT: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__bnot")
+        val BNOT: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__bnot") }
 
         /** LuaString constant with value "__mul" for use as metatag  */
-        val MUL: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__mul")
+        val MUL: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__mul") }
 
         /** LuaString constant with value "__pow" for use as metatag  */
-        val POW: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__pow")
+        val POW: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__pow") }
 
         /** LuaString constant with value "__mod" for use as metatag  */
-        val MOD: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__mod")
+        val MOD: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__mod") }
 
         /** LuaString constant with value "__unm" for use as metatag  */
-        val UNM: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__unm")
+        val UNM: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__unm") }
 
         /* see gckeeper */
 
         /** LuaString constant with value "__gc" for use as metatag  */
-        val GC: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__gc")
+        val GC: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__gc") }
 
         /** LuaString constant with value "__close" for use as metatag  */
-        val CLOSE: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__close")
+        val CLOSE: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__close") }
 
         /** LuaString constant with value "__pairs" for use as metatag  */
-        val PAIRS: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__pairs")
+        val PAIRS: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__pairs") }
 
         /** LuaString constant with value "__name" for use as metatag  */
-        val NAME: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__name")
+        val NAME: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__name") }
 
         /** LuaString constant with value "__len" for use as metatag  */
-        val LEN: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__len")
+        val LEN: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__len") }
 
         /** LuaString constant with value "__eq" for use as metatag  */
-        val EQ: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__eq")
+        val EQ: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__eq") }
 
         /** LuaString constant with value "__lt" for use as metatag  */
-        val LT: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__lt")
+        val LT: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__lt") }
 
         /** LuaString constant with value "__le" for use as metatag  */
-        val LE: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__le")
+        val LE: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__le") }
 
         /** LuaString constant with value "__tostring" for use as metatag  */
-        val TOSTRING: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__tostring")
+        val TOSTRING: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__tostring") }
 
         /** LuaString constant with value "__concat" for use as metatag  */
-        val CONCAT: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("__concat")
+        val CONCAT: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("__concat") }
 
         /** LuaString constant with value ""  */
-        val EMPTYSTRING: LuaString
-            get() = net.blueva.luak.LuaValue.Companion.valueOf("")
+        val EMPTYSTRING: LuaString by lazy(LazyThreadSafetyMode.PUBLICATION) { net.blueva.luak.LuaValue.Companion.valueOf("") }
 
         /** Limit on lua stack size  */
         private const val MAXSTACK = 250
