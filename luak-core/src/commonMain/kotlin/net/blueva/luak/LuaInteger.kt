@@ -112,6 +112,15 @@ class LuaInteger
         return LuaString.valueOf(v.toString())
     }
 
+    /** `lhs .. this` in one string: the digits need no string of their own on the way. */
+    override fun concatTo(lhs: LuaString): LuaValue {
+        val digits: String = v.toString()
+        val bytes = ByteArray(lhs.m_length + digits.length)
+        lhs.m_bytes.copyInto(bytes, 0, lhs.m_offset, lhs.m_offset + lhs.m_length)
+        for (i in digits.indices) bytes[lhs.m_length + i] = digits[i].code.toByte()
+        return LuaString.valueUsing(bytes)
+    }
+
     override fun optstring(defval: LuaString?): LuaString {
         return LuaString.valueOf(v.toString())
     }

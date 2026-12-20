@@ -76,4 +76,10 @@ class LeafFunctionTest {
         )
         assertEquals(true, result.startsWith("a1bc a1meta false ") && result.contains("concatenate a nil value"), result)
     }
+
+    @Test
+    fun integersJoinToStringsOnEitherSide() {
+        val result = run("local t = { k1 = 'found' } local n = -9223372036854775807 - 1 return t['k' .. 1] .. ' ' .. 'n=' .. n .. ' ' .. 7 .. 'x' .. 0")
+        assertEquals("found n=-9223372036854775808 7x0", result)
+    }
 }
