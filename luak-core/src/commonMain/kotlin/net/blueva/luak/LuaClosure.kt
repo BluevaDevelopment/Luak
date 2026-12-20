@@ -1711,7 +1711,12 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
     }
 
     private fun newindexFast(target: LuaValue, key: LuaValue, value: LuaValue): Boolean {
-        if (target !is LuaTable) return false
+        if (target !is LuaTable) {
+            val handler: LuaValue = target.metatag(LuaValue.NEWINDEX)
+            if (handler !is DirectSetter || globals?.debuglib != null) return false
+            handler.call(target, key, value)
+            return true
+        }
         if (!target.rawget(key).isnil()) {
             target.rawset(key, value)
             return true
