@@ -128,4 +128,25 @@ class LeafFunctionTest {
         )
         assertEquals(true, result.startsWith("AABB false ") && result.contains("field 'a'") && result.contains("false") && result.contains("stack overflow"), result)
     }
+
+    @Test
+    fun aHostCanStartAFunctionDirectlyAndFinishItInACoroutine() {
+        val globals = Globals()
+        globals.load(BaseLib())
+        globals.load(CoroutineLib())
+        LoadState.install(globals)
+        LuaC.install(globals)
+        val whole = globals.load("return function(x) return x + 1 end", "test")!!.call()!! as LuaClosure
+        assertEquals("42", (whole.startDirect(LuaValue.valueOf(41)) as Varargs).arg1().tojstring())
+
+        val partial = globals.load(
+            "local p = setmetatable({}, { __index = function() return coroutine.yield('wait') end }) " +
+                "return function(x) local before = x return before + p.more end",
+            "test",
+        )!!.call()!! as LuaClosure
+        val rest = partial.startDirect(LuaValue.valueOf(40)) as LuaClosure.Rest
+        val thread = LuaThread(globals, rest)
+        assertEquals("wait", thread.resume(LuaValue.NONE!!).arg(2).tojstring())
+        assertEquals("42", thread.resume(LuaValue.valueOf(2)).arg(2).tojstring())
+    }
 }

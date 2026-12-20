@@ -17,6 +17,7 @@
 package net.blueva.luak
 
 import net.blueva.luak.lib.DebugLib
+import net.blueva.luak.lib.VarArgFunction
 import net.blueva.luak.lib.DebugLib.CallFrame
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
@@ -604,6 +605,34 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
             return finish(stack, varargs, outcome as Resume)
         }
         return interpret(stack, varargs, 0)
+    }
+
+    /**
+     * Runs this function for a host that would otherwise wrap it in a
+     * coroutine, without one if nothing needs it.
+     *
+     * The caller is inside the state already, as for any call, and must not
+     * be running a debug library on it.
+     *
+     * @return the results as [Varargs], or a [Rest]: a function, not yet run,
+     * that finishes the call and has to be resumed as a coroutine. Null if
+     * nothing was run, because this function cannot start that way.
+     */
+    fun startDirect(arg: LuaValue): Any? {
+        if (globals?.debuglib != null || !isLeaf()) return null
+        val stack: Array<LuaValue> = this.newStack
+        if (p.numparams > 0) stack[0] = arg
+        val outcome: Any = runLeaf(stack, 0)
+        return if (outcome is Varargs) outcome else Rest(stack, outcome as Resume)
+    }
+
+    /** What [startDirect] could not run: the remainder of one call. */
+    inner class Rest internal constructor(
+        private val stack: Array<LuaValue>,
+        private val resume: Any,
+    ) : VarArgFunction() {
+        override suspend fun invokeSuspend(args: Varargs): Varargs =
+            finish(stack, NONE!!, resume as Resume)!!.evalSuspend()
     }
 
     /** Carries on where [runLeaf] stopped, the functions it had called first. */
