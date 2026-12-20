@@ -85,6 +85,9 @@ class Prototype {
     var linedefined: Int = 0
     var lastlinedefined: Int = 0
     var numparams: Int = 0
+    /** Cached answer of LuaClosure.isLeaf: 0 unknown, 1 yes, 2 no. */
+    internal var leaf: Int = 0
+
     var is_vararg: Int = 0
     var maxstacksize: Int = 0
 

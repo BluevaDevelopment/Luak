@@ -419,6 +419,133 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
             else -> stack[a].callSuspend(stack[a + 1], stack[a + 2], stack[a + 3])
         }
 
+    private fun describeError(error: LuaError, pc: Int, stack: Array<LuaValue>) {
+        if (error.traceback != null) return
+        enrichArgError(error, p, pc, stack)
+        enrichOperandError(error, p, pc, stack)
+        enrichCallError(error, p, pc)
+        enrichIndexError(error, p, pc)
+        processErrorHooks(error, p, pc)
+    }
+
+    /** What leaves a frame for something that is not already a Lua error. */
+    private fun hostError(thrown: Throwable, pc: Int): Throwable {
+        val error: LuaError = if (thrown is Exception) {
+            LuaError(thrown)
+        } else {
+            // The host running out of stack, and nothing else: a coroutine
+            // being closed travels as an Error too and has to pass through.
+            overflow(thrown) ?: return thrown
+        }
+        processErrorHooks(error, p, pc)
+        return error
+    }
+
+    /** Where [runLeaf] stopped, for [interpret] to carry on from. */
+    private class Resume(val pc: Int)
+
+    /**
+     * Whether the function has only instructions that [runLeaf] knows: no
+     * calls, closures, varargs or to-be-closed variables. Worked out once.
+     */
+    private fun isLeaf(): Boolean {
+        if (p.leaf == 0) p.leaf = if (p.is_vararg == 0 && p.code!!.all { isLeafInstruction(it) }) 1 else 2
+        return p.leaf == 1
+    }
+
+    private fun isLeafInstruction(i: Int): Boolean = when (i and 0x3f) {
+        Lua.OP_MOVE, Lua.OP_LOADK, Lua.OP_LOADBOOL, Lua.OP_LOADNIL, Lua.OP_GETUPVAL, Lua.OP_SETUPVAL,
+        Lua.OP_GETTABUP, Lua.OP_GETTABLE, Lua.OP_SETTABUP, Lua.OP_SETTABLE, Lua.OP_NEWTABLE,
+        Lua.OP_ADD, Lua.OP_SUB, Lua.OP_MUL, Lua.OP_DIV, Lua.OP_IDIV, Lua.OP_MOD, Lua.OP_POW,
+        Lua.OP_BAND, Lua.OP_BOR, Lua.OP_BXOR, Lua.OP_SHL, Lua.OP_SHR,
+        Lua.OP_UNM, Lua.OP_NOT, Lua.OP_LEN, Lua.OP_BNOT,
+        Lua.OP_JMP, Lua.OP_EQ, Lua.OP_LT, Lua.OP_LE, Lua.OP_TEST, Lua.OP_TESTSET,
+        Lua.OP_FORLOOP, Lua.OP_FORPREP, Lua.OP_RETURN,
+        -> true
+
+        else -> false
+    }
+
+    /**
+     * [interpret] for a leaf function, without being a suspending method: a
+     * call to one then costs no continuation.
+     *
+     * Every instruction runs through the same code as there. One that would
+     * need a metamethod is left untouched and handed back as a [Resume].
+     *
+     * @return the results, or the [Resume]
+     */
+    private fun runLeaf(stack: Array<LuaValue>): Any {
+        val code: IntArray = p.code!!
+        val k: Array<LuaValue?> = p.k!!
+        val budget: Budget? = globals?.budget
+        var pc = 0
+        try {
+            while (true) {
+                if (budget != null && --budget.left <= 0L) budget.spent()
+                val i: Int = code[pc]
+                val a: Int = (i shr 6) and 0xff
+                var done = true
+                when (i and 0x3f) {
+                    Lua.OP_MOVE, Lua.OP_LOADK, Lua.OP_LOADNIL, Lua.OP_GETUPVAL,
+                    Lua.OP_SETUPVAL, Lua.OP_NEWTABLE,
+                    -> loadOpcode(stack, i, a, k)
+
+                    Lua.OP_LOADBOOL -> {
+                        stack[a] = (if (i ushr 23 != 0) LuaValue.TRUE else LuaValue.FALSE)!!
+                        if ((i and (0x1ff shl 14)) != 0) ++pc
+                    }
+
+                    Lua.OP_GETTABUP, Lua.OP_GETTABLE, Lua.OP_SETTABUP, Lua.OP_SETTABLE ->
+                        done = tableOpcodeFast(stack, i, a, k)
+
+                    Lua.OP_UNM, Lua.OP_NOT, Lua.OP_LEN, Lua.OP_BNOT -> done = unaryOpcodeFast(stack, i, a)
+
+                    Lua.OP_JMP -> pc += (i ushr 14) - 0x1ffff
+
+                    Lua.OP_EQ, Lua.OP_LT, Lua.OP_LE -> {
+                        val holds: Int = compareOpcodeFast(stack, i, k)
+                        if (holds < 0) done = false
+                        else if ((holds != 0) != (a != 0)) ++pc
+                    }
+
+                    Lua.OP_TEST -> if (stack[a].toboolean() !== ((i and (0x1ff shl 14)) != 0)) ++pc
+
+                    Lua.OP_TESTSET -> {
+                        val tested: LuaValue = stack[i ushr 23]
+                        if (tested.toboolean() !== ((i and (0x1ff shl 14)) != 0)) ++pc
+                        else stack[a] = tested
+                    }
+
+                    Lua.OP_FORLOOP -> if (forLoop(stack, a)) pc += (i ushr 14) - 0x1ffff
+
+                    Lua.OP_FORPREP -> if (forPrep(stack, a)) pc += (i ushr 14) - 0x1ffff + 1
+
+                    Lua.OP_RETURN -> when (val b: Int = i ushr 23) {
+                        // "Up to the top" needs a call or '...' before it, which a leaf has not.
+                        0 -> done = false
+                        1 -> return NONE!!
+                        2 -> return stack[a]
+                        else -> return varargsOf(stack, a, b - 1)
+                    }
+
+                    else -> done = binaryOpcodeFast(stack, i, a, k)
+                }
+                if (!done) {
+                    // The instruction is counted again when it is run.
+                    if (budget != null) budget.left++
+                    return Resume(pc)
+                }
+                ++pc
+            }
+        } catch (error: LuaError) {
+            describeError(error, pc, stack)
+            throw error
+        } catch (thrown: Throwable) {
+            throw hostError(thrown, pc)
+        }
+    }
+
     /**
      * The bytecode interpreter loop.
      *
@@ -434,12 +561,22 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
      * out rather than raising the bound.
      */
     protected suspend fun execute(stack: Array<LuaValue>, varargs: Varargs): Varargs? {
+        var start = 0
+        if (globals?.debuglib == null && isLeaf()) {
+            val outcome: Any = runLeaf(stack)
+            if (outcome is Varargs) return outcome
+            start = (outcome as Resume).pc
+        }
+        return interpret(stack, varargs, start)
+    }
+
+    private suspend fun interpret(stack: Array<LuaValue>, varargs: Varargs, start: Int): Varargs? {
         // loop through instructions
         var i: Int
         var a: Int
         var b: Int
         var c: Int
-        var pc = 0
+        var pc = start
         var top = 0
         var o: LuaValue
         var v: Varargs = NONE!!
@@ -831,24 +968,10 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
                 if (debuglib != null && tbc != null) debuglib.showtopframe()
             }
             if (debuglib != null) debuglib.notestack(outgoing)
-            if (outgoing.traceback == null) {
-                enrichArgError(outgoing, p, pc, stack)
-                enrichOperandError(outgoing, p, pc, stack)
-                enrichCallError(outgoing, p, pc)
-                enrichIndexError(outgoing, p, pc)
-                processErrorHooks(outgoing, p, pc)
-            }
+            describeError(outgoing, pc, stack)
             throw outgoing
-        } catch (e: Exception) {
-            val le: LuaError = LuaError(e)
-            processErrorHooks(le, p, pc)
-            throw le
         } catch (t: Throwable) {
-            // The host running out of stack, and nothing else: a coroutine
-            // being closed travels as an Error too and has to pass through.
-            val le: LuaError = overflow(t) ?: throw t
-            processErrorHooks(le, p, pc)
-            throw le
+            throw hostError(t, pc)
         } finally {
             if (tbc != null) closeToBeClosedSync(tbc, stack)
             if (openups != null) {

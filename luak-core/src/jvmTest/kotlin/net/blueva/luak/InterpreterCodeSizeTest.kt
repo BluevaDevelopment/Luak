@@ -24,14 +24,14 @@ import kotlin.test.fail
  *
  * A method whose `Code` attribute exceeds `-XX:HugeMethodLimit` (8000 bytes by
  * default) is never JIT-compiled: HotSpot runs it in its own bytecode
- * interpreter forever. When [LuaClosure.execute] crossed that line, every Lua
+ * interpreter forever. When the interpreter loop crossed that line, every Lua
  * program ran roughly ten to eighteen times slower, with no warning of any kind
  * - it compiles, it passes every test, it is just silently interpreted.
  *
  * The margin below leaves room for ordinary edits while still failing long
  * before the cliff. If this test fails, do not raise the limit: move a group of
  * opcode cases into a private method, the way `callFixedArity` was split out of
- * `execute`. Suspending call sites are the expensive ones - each expands into
+ * `interpret`. Suspending call sites are the expensive ones - each expands into
  * its own spill/restore block.
  */
 class InterpreterCodeSizeTest {
@@ -54,8 +54,10 @@ class InterpreterCodeSizeTest {
         // A parser that silently returned nothing would make the test above
         // vacuous, so pin the method it is meant to be watching.
         val sizes = codeSizes(LuaClosure::class.java)
-        assertTrue("execute" in sizes, "expected to find LuaClosure.execute; found ${sizes.keys}")
-        assertTrue(sizes.getValue("execute") > 1000, "execute looks implausibly small: ${sizes["execute"]}")
+        for (name in listOf("interpret", "runLeaf")) {
+            assertTrue(name in sizes, "expected to find LuaClosure.$name; found ${sizes.keys}")
+        }
+        assertTrue(sizes.getValue("interpret") > 1000, "interpret looks implausibly small: ${sizes["interpret"]}")
     }
 
     private companion object {
