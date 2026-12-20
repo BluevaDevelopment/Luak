@@ -881,6 +881,9 @@ class LuaString private constructor(
          */
         @kotlin.jvm.JvmStatic
         fun valueOf(string: String): LuaString {
+            var ascii = 0
+            while (ascii < string.length && string[ascii].code < 0x80) ascii++
+            if (ascii == string.length) return net.blueva.luak.LuaString.Companion.valueUsing(string.encodeToByteArray())
             val c: CharArray = string.toCharArray()
             val b = ByteArray(net.blueva.luak.LuaString.Companion.lengthAsUtf8(c))
             net.blueva.luak.LuaString.Companion.encodeToUtf8(c, c.size, b, 0)
