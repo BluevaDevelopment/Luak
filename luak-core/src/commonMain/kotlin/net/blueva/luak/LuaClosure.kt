@@ -168,9 +168,10 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
 
     private val newStack: Array<LuaValue>
         get() {
-            val max: Int = p.maxstacksize
-            val stack: Array<LuaValue> = Array(max) { NIL }
-            return stack
+            val stack = arrayOfNulls<LuaValue>(p.maxstacksize)
+            stack.fill(NIL)
+            @Suppress("UNCHECKED_CAST")
+            return stack as Array<LuaValue>
         }
 
     // Note: execute() may return a TailcallVarargs; must resolve it via
@@ -537,13 +538,13 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
                         // Lifted out of this method to keep it under the JVM's
                         // 8000-bytecode JIT limit, and because a metamethod
                         // called from there may yield - see execute()'s doc.
-                        binaryOpcode(stack, i, a, k)
+                        if (!binaryOpcodeFast(stack, i, a, k)) binaryOpcode(stack, i, a, k)
                         ++pc
                         continue
                     }
 
                     Lua.OP_UNM, Lua.OP_NOT, Lua.OP_LEN, Lua.OP_BNOT -> {
-                        unaryOpcode(stack, i, a)
+                        if (!unaryOpcodeFast(stack, i, a)) unaryOpcode(stack, i, a)
                         ++pc
                         continue
                     }
@@ -572,7 +573,9 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
                     Lua.OP_EQ, Lua.OP_LT, Lua.OP_LE -> {
                         // Lifted out because a comparison metamethod called
                         // from here may yield - see execute()'s doc.
-                        if (compareOpcode(stack, i, k) != (a != 0)) ++pc
+                        var holds: Int = compareOpcodeFast(stack, i, k)
+                        if (holds < 0) holds = if (compareOpcode(stack, i, k)) 1 else 0
+                        if ((holds != 0) != (a != 0)) ++pc
                         ++pc
                         continue
                     }
@@ -1413,19 +1416,83 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
         return true
     }
 
-    /** `target[key]` through tables alone, or null if anything else is involved. */
+    /** `target[key]` through tables and direct handlers, or null if a handler might yield. */
     private fun indexFast(target: LuaValue, key: LuaValue): LuaValue? {
         var value: LuaValue = target
         var loop = 0
         while (loop++ < LuaValue.MAXTAGLOOP) {
-            if (value !is LuaTable) return null
-            val found: LuaValue = value.rawget(key)
-            if (!found.isnil()) return found
-            val handler: LuaValue = value.metatag(LuaValue.INDEX)
-            if (handler.isnil()) return found
-            value = handler
+            val handler: LuaValue
+            if (value is LuaTable) {
+                val found: LuaValue = value.rawget(key)
+                if (!found.isnil()) return found
+                handler = value.metatag(LuaValue.INDEX)
+                if (handler.isnil()) return found
+            } else {
+                handler = value.metatag(LuaValue.INDEX)
+                if (handler.isnil()) return null
+            }
+            if (handler is LuaTable) {
+                value = handler
+                continue
+            }
+            // With a debug library the call needs a frame of its own.
+            if (handler is DirectFunction && globals?.debuglib == null) return handler.call(value, key)
+            return null
         }
         return null
+    }
+
+    /** [binaryOpcode] for the operands that reach no metamethod; false if there are others. */
+    private fun binaryOpcodeFast(stack: Array<LuaValue>, i: Int, a: Int, k: Array<LuaValue?>): Boolean {
+        val opcode: Int = i and 0x3f
+        if (opcode == Lua.OP_CONCAT) return false
+        val lhs: LuaValue = operand(stack, k, i ushr 23)
+        val rhs: LuaValue = operand(stack, k, (i shr 14) and 0x1ff)
+        if (lhs !is LuaNumber || rhs !is LuaNumber) return false
+        stack[a] = arithmetic(opcode, lhs, rhs)
+        return true
+    }
+
+    private fun arithmetic(opcode: Int, lhs: LuaValue, rhs: LuaValue): LuaValue = when (opcode) {
+        Lua.OP_ADD -> lhs.add(rhs)
+        Lua.OP_SUB -> lhs.sub(rhs)
+        Lua.OP_MUL -> lhs.mul(rhs)
+        Lua.OP_DIV -> lhs.div(rhs)
+        Lua.OP_IDIV -> lhs.idiv(rhs)
+        Lua.OP_MOD -> lhs.mod(rhs)
+        Lua.OP_POW -> lhs.pow(rhs)
+        Lua.OP_BAND -> lhs.band(rhs)
+        Lua.OP_BOR -> lhs.bor(rhs)
+        Lua.OP_BXOR -> lhs.bxor(rhs)
+        Lua.OP_SHL -> lhs.shl(rhs)
+        else -> lhs.shr(rhs)
+    }
+
+    /** 1 or 0 for a comparison that reaches no metamethod, -1 if [compareOpcode] has to run. */
+    private fun compareOpcodeFast(stack: Array<LuaValue>, i: Int, k: Array<LuaValue?>): Int {
+        val lhs: LuaValue = operand(stack, k, i ushr 23)
+        val rhs: LuaValue = operand(stack, k, (i shr 14) and 0x1ff)
+        val opcode: Int = i and 0x3f
+        if (opcode == Lua.OP_EQ) {
+            if (lhs.raweq(rhs)) return 1
+            return if (lhs.type() != rhs.type() || (!lhs.istable() && !lhs.isuserdata())) 0 else -1
+        }
+        if ((lhs !is LuaNumber || rhs !is LuaNumber) && (lhs !is LuaString || rhs !is LuaString)) return -1
+        return if (if (opcode == Lua.OP_LT) lhs.lt_b(rhs) else lhs.lteq_b(rhs)) 1 else 0
+    }
+
+    private fun unaryOpcodeFast(stack: Array<LuaValue>, i: Int, a: Int): Boolean {
+        val operand: LuaValue = stack[i ushr 23]
+        val opcode: Int = i and 0x3f
+        stack[a] = when {
+            opcode == Lua.OP_NOT -> operand.not()!!
+            opcode == Lua.OP_UNM && operand is LuaNumber -> operand.neg()
+            opcode == Lua.OP_BNOT && operand is LuaNumber -> operand.bnot()
+            opcode == Lua.OP_LEN && operand is LuaString -> operand.len()
+            opcode == Lua.OP_LEN && operand is LuaTable && operand.metatag(LuaValue.LEN).isnil() -> operand.len()
+            else -> return false
+        }
+        return true
     }
 
     private fun newindexFast(target: LuaValue, key: LuaValue, value: LuaValue): Boolean {
@@ -1616,20 +1683,7 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
         val lhs: LuaValue = operand(stack, k, i ushr 23)
         val rhs: LuaValue = operand(stack, k, (i shr 14) and 0x1ff)
         if (lhs is LuaNumber && rhs is LuaNumber) {
-            stack[a] = when (opcode) {
-                Lua.OP_ADD -> lhs.add(rhs)
-                Lua.OP_SUB -> lhs.sub(rhs)
-                Lua.OP_MUL -> lhs.mul(rhs)
-                Lua.OP_DIV -> lhs.div(rhs)
-                Lua.OP_IDIV -> lhs.idiv(rhs)
-                Lua.OP_MOD -> lhs.mod(rhs)
-                Lua.OP_POW -> lhs.pow(rhs)
-                Lua.OP_BAND -> lhs.band(rhs)
-                Lua.OP_BOR -> lhs.bor(rhs)
-                Lua.OP_BXOR -> lhs.bxor(rhs)
-                Lua.OP_SHL -> lhs.shl(rhs)
-                else -> lhs.shr(rhs)
-            }
+            stack[a] = arithmetic(opcode, lhs, rhs)
             return
         }
         val tag: LuaValue = when (opcode) {
