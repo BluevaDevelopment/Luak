@@ -63,4 +63,17 @@ class LeafFunctionTest {
         )
         assertEquals(true, result.contains(":3:") && result.contains("'missing'"), result)
     }
+
+    @Test
+    fun concatenationInALeafStillReachesMetamethodsAndReportsNil() {
+        val result = run(
+            """
+            local V = setmetatable({}, { __concat = function(a, b) return "meta" end })
+            local function join(x, y) return "a" .. 1 .. x .. y end
+            local ok, message = pcall(join, "b", nil)
+            return join("b", "c") .. " " .. join(V, "c") .. " " .. tostring(ok) .. " " .. message
+            """,
+        )
+        assertEquals(true, result.startsWith("a1bc a1meta false ") && result.contains("concatenate a nil value"), result)
+    }
 }

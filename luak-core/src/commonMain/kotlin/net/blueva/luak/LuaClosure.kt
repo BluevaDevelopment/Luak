@@ -457,7 +457,7 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
         Lua.OP_MOVE, Lua.OP_LOADK, Lua.OP_LOADBOOL, Lua.OP_LOADNIL, Lua.OP_GETUPVAL, Lua.OP_SETUPVAL,
         Lua.OP_GETTABUP, Lua.OP_GETTABLE, Lua.OP_SETTABUP, Lua.OP_SETTABLE, Lua.OP_NEWTABLE,
         Lua.OP_ADD, Lua.OP_SUB, Lua.OP_MUL, Lua.OP_DIV, Lua.OP_IDIV, Lua.OP_MOD, Lua.OP_POW,
-        Lua.OP_BAND, Lua.OP_BOR, Lua.OP_BXOR, Lua.OP_SHL, Lua.OP_SHR,
+        Lua.OP_BAND, Lua.OP_BOR, Lua.OP_BXOR, Lua.OP_SHL, Lua.OP_SHR, Lua.OP_CONCAT,
         Lua.OP_UNM, Lua.OP_NOT, Lua.OP_LEN, Lua.OP_BNOT,
         Lua.OP_JMP, Lua.OP_EQ, Lua.OP_LT, Lua.OP_LE, Lua.OP_TEST, Lua.OP_TESTSET,
         Lua.OP_FORLOOP, Lua.OP_FORPREP, Lua.OP_RETURN,
@@ -1568,11 +1568,25 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
     /** [binaryOpcode] for the operands that reach no metamethod; false if there are others. */
     private fun binaryOpcodeFast(stack: Array<LuaValue>, i: Int, a: Int, k: Array<LuaValue?>): Boolean {
         val opcode: Int = i and 0x3f
-        if (opcode == Lua.OP_CONCAT) return false
+        if (opcode == Lua.OP_CONCAT) return concatFast(stack, i, a)
         val lhs: LuaValue = operand(stack, k, i ushr 23)
         val rhs: LuaValue = operand(stack, k, (i shr 14) and 0x1ff)
         if (lhs !is LuaNumber || rhs !is LuaNumber) return false
         stack[a] = arithmetic(opcode, lhs, rhs)
+        return true
+    }
+
+    /** `..` over strings and numbers alone. All are checked first: a partial run could not be repeated. */
+    private fun concatFast(stack: Array<LuaValue>, i: Int, a: Int): Boolean {
+        val first: Int = i ushr 23
+        val last: Int = (i shr 14) and 0x1ff
+        for (slot in first..last) if (!stack[slot].isstring()) return false
+        var c: Int = last
+        while (c > first) {
+            stack[c - 1] = stack[c - 1].concat(stack[c])
+            c--
+        }
+        stack[a] = stack[first]
         return true
     }
 
