@@ -33,6 +33,11 @@ val generateBuildInfo = tasks.register("generateBuildInfo") {
 
 @OptIn(ExperimentalWasmDsl::class)
 kotlin {
+    // The interpreter checks Lua values itself; Kotlin's own null assertions only cost time.
+    compilerOptions {
+        freeCompilerArgs.addAll("-Xno-param-assertions", "-Xno-call-assertions", "-Xno-receiver-assertions")
+    }
+
     // The runtime supports Java 8. -Xjdk-release also checks that no newer JDK API is used.
     jvm {
         compilerOptions {
