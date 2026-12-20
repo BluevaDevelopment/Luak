@@ -115,8 +115,21 @@ class LuaString private constructor(
         return "string"
     }
 
+    /** Decoded once: the bytes never change, and hosts read constant names on every call. */
+    private var m_jstring: String? = null
+
     override fun tojstring(): String {
-        return net.blueva.luak.LuaString.Companion.decodeAsUtf8(m_bytes, m_offset, m_length)
+        m_jstring?.let { return it }
+        val decoded: String = decode()
+        if (m_length <= RECENT_STRINGS_MAX_LENGTH) m_jstring = decoded
+        return decoded
+    }
+
+    private fun decode(): String {
+        for (i in m_offset..<m_offset + m_length) {
+            if (m_bytes[i] < 0) return net.blueva.luak.LuaString.Companion.decodeAsUtf8(m_bytes, m_offset, m_length)
+        }
+        return m_bytes.decodeToString(m_offset, m_offset + m_length)
     }
 
     /**
@@ -601,6 +614,10 @@ class LuaString private constructor(
         if (s.m_length != m_length) return false
         if (s.m_bytes == m_bytes && s.m_offset == m_offset) return true
         if (s.hashCode() != hashCode()) return false
+        // Whole arrays compare with a single intrinsic, the usual case for keys.
+        if (s.m_offset == 0 && m_offset == 0 && s.m_bytes.size == m_length && m_bytes.size == m_length) {
+            return m_bytes.contentEquals(s.m_bytes)
+        }
         for (i in 0..<m_length) if (s.m_bytes[s.m_offset + i] != m_bytes[m_offset + i]) return false
         return true
     }
