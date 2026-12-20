@@ -441,12 +441,20 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
         return error
     }
 
-    /** Where [runLeaf] stopped, for [interpret] to carry on from. */
-    private class Resume(val pc: Int)
+    /** How deep [runLeaf] calls itself before leaving the rest to [interpret], which bounds the host stack. */
+    private val MAX_DIRECT_DEPTH: Int get() = 64
+
+    /** Where [runLeaf] stopped, for [interpret] to carry on from: at [pc], or after the call there. */
+    private class Resume(val pc: Int, val inside: Pending? = null)
+
+    /** A function called by [runLeaf] that stopped half way. */
+    private class Pending(val callee: LuaClosure, val stack: Array<LuaValue>, val resume: Resume)
 
     /**
      * Whether the function has only instructions that [runLeaf] knows: no
-     * calls, closures, varargs or to-be-closed variables. Worked out once.
+     * closures, varargs, to-be-closed variables or calls of open arity.
+     * Worked out once, and withdrawn if it turns out to call what cannot run
+     * there.
      */
     private fun isLeaf(): Boolean {
         if (p.leaf == 0) p.leaf = if (p.is_vararg == 0 && p.code!!.all { isLeafInstruction(it) }) 1 else 2
@@ -460,22 +468,37 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
         Lua.OP_BAND, Lua.OP_BOR, Lua.OP_BXOR, Lua.OP_SHL, Lua.OP_SHR, Lua.OP_CONCAT,
         Lua.OP_UNM, Lua.OP_NOT, Lua.OP_LEN, Lua.OP_BNOT,
         Lua.OP_JMP, Lua.OP_EQ, Lua.OP_LT, Lua.OP_LE, Lua.OP_TEST, Lua.OP_TESTSET,
-        Lua.OP_FORLOOP, Lua.OP_FORPREP, Lua.OP_RETURN,
+        Lua.OP_FORLOOP, Lua.OP_FORPREP, Lua.OP_RETURN, Lua.OP_SELF,
         -> true
+
+        Lua.OP_CALL -> isFixedArity(i)
 
         else -> false
     }
 
+    /** The call at [i] made from [runLeaf]; null once its result is stored. */
+    private fun callDirect(stack: Array<LuaValue>, i: Int, a: Int, callee: LuaClosure, depth: Int): Pending? {
+        prepareFixedArity(stack, i, a)
+        val registers: Array<LuaValue> = callee.newStack
+        val passed: Int = minOf((i ushr 23) - 1, callee.p.numparams)
+        for (n in 0..<passed) registers[n] = stack[a + 1 + n]
+        val outcome: Any = callee.runLeaf(registers, depth + 1)
+        if (outcome is Resume) return Pending(callee, registers, outcome)
+        storeFixedArity(stack, i, a, (outcome as Varargs).arg1())
+        return null
+    }
+
     /**
-     * [interpret] for a leaf function, without being a suspending method: a
-     * call to one then costs no continuation.
+     * [interpret] for a function that may never need to suspend, without being
+     * a suspending method: a call to one then costs no continuation. It calls
+     * other such functions itself.
      *
      * Every instruction runs through the same code as there. One that would
      * need a metamethod is left untouched and handed back as a [Resume].
      *
      * @return the results, or the [Resume]
      */
-    private fun runLeaf(stack: Array<LuaValue>): Any {
+    private fun runLeaf(stack: Array<LuaValue>, depth: Int): Any {
         val code: IntArray = p.code!!
         val k: Array<LuaValue?> = p.k!!
         val budget: Budget? = globals?.budget
@@ -496,8 +519,22 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
                         if ((i and (0x1ff shl 14)) != 0) ++pc
                     }
 
-                    Lua.OP_GETTABUP, Lua.OP_GETTABLE, Lua.OP_SETTABUP, Lua.OP_SETTABLE ->
+                    Lua.OP_GETTABUP, Lua.OP_GETTABLE, Lua.OP_SETTABUP, Lua.OP_SETTABLE, Lua.OP_SELF ->
                         done = tableOpcodeFast(stack, i, a, k)
+
+                    Lua.OP_CALL -> {
+                        val callee: LuaValue = stack[a]
+                        if (callee !is LuaClosure || callee.globals !== globals || !callee.isLeaf()) {
+                            // Not worth trying again: every call would stop here.
+                            p.leaf = 2
+                            done = false
+                        } else if (depth >= MAX_DIRECT_DEPTH) {
+                            done = false
+                        } else {
+                            val stopped: Pending? = callDirect(stack, i, a, callee, depth)
+                            if (stopped != null) return Resume(pc, stopped)
+                        }
+                    }
 
                     Lua.OP_UNM, Lua.OP_NOT, Lua.OP_LEN, Lua.OP_BNOT -> done = unaryOpcodeFast(stack, i, a)
 
@@ -561,11 +598,23 @@ class LuaClosure(p: Prototype, env: LuaValue?) : LuaFunction() {
      * out rather than raising the bound.
      */
     protected suspend fun execute(stack: Array<LuaValue>, varargs: Varargs): Varargs? {
-        var start = 0
         if (globals?.debuglib == null && isLeaf()) {
-            val outcome: Any = runLeaf(stack)
+            val outcome: Any = runLeaf(stack, 0)
             if (outcome is Varargs) return outcome
-            start = (outcome as Resume).pc
+            return finish(stack, varargs, outcome as Resume)
+        }
+        return interpret(stack, varargs, 0)
+    }
+
+    /** Carries on where [runLeaf] stopped, the functions it had called first. */
+    private suspend fun finish(stack: Array<LuaValue>, varargs: Varargs, resume: Resume): Varargs? {
+        var start: Int = resume.pc
+        val inside: Pending? = resume.inside
+        if (inside != null) {
+            val produced: Varargs = inside.callee.finish(inside.stack, NONE!!, inside.resume)!!.evalSuspend()
+            val call: Int = p.code!![start]
+            storeFixedArity(stack, call, (call shr 6) and 0xff, produced.arg1())
+            ++start
         }
         return interpret(stack, varargs, start)
     }
