@@ -68,10 +68,15 @@ class LuaString private constructor(
     /** The offset into the byte array, 0 means start at the first byte  */
     val m_offset: Int,
     /** The number of bytes that comprise this string  */
-    val m_length: Int
+    val m_length: Int,
+    /** The hash of those bytes, when the caller already had to work it out. */
+    hash: Int,
 ) : LuaValue() {
     /** The hashcode for this string.  Computed at construct time.  */
     private val m_hashcode: Int
+
+    private constructor(bytes: ByteArray, offset: Int, length: Int) :
+        this(bytes, offset, length, net.blueva.luak.LuaString.Companion.hashCode(bytes, offset, length))
 
     /** Simple cache of recently created strings that are short.
      * This is simply a list of strings, indexed by their hash codes modulo the cache size
@@ -95,7 +100,7 @@ class LuaString private constructor(
      * @return [LuaString] wrapping the byte buffer
      */
     init {
-        this.m_hashcode = net.blueva.luak.LuaString.Companion.hashCode(m_bytes, m_offset, m_length)
+        this.m_hashcode = hash
         Memory.current.account(Memory.STRING + m_length)
     }
 
@@ -926,7 +931,7 @@ class LuaString private constructor(
             val bucket = hash and (net.blueva.luak.LuaString.Companion.RECENT_STRINGS_CACHE_SIZE - 1)
             val t: LuaString? = net.blueva.luak.LuaString.RecentShortStrings.recent_short_strings!![bucket]
             if (t != null && t.m_hashcode == hash && t.byteseq(bytes, off, len)) return t
-            val s: LuaString = net.blueva.luak.LuaString.Companion.valueFromCopy(bytes, off, len)
+            val s: LuaString = net.blueva.luak.LuaString(bytes.copyOfRange(off, off + len), 0, len, hash)
             net.blueva.luak.LuaString.RecentShortStrings.recent_short_strings!![bucket] = s
             return s
         }
@@ -974,7 +979,7 @@ class LuaString private constructor(
             val bucket = hash and (net.blueva.luak.LuaString.Companion.RECENT_STRINGS_CACHE_SIZE - 1)
             val t: LuaString? = net.blueva.luak.LuaString.RecentShortStrings.recent_short_strings!![bucket]
             if (t != null && t.m_hashcode == hash && t.byteseq(bytes, off, len)) return t
-            val s: LuaString = net.blueva.luak.LuaString(bytes, off, len)
+            val s: LuaString = net.blueva.luak.LuaString(bytes, off, len, hash)
             net.blueva.luak.LuaString.RecentShortStrings.recent_short_strings!![bucket] = s
             return s
         }
